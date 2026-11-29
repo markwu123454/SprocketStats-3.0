@@ -5,42 +5,39 @@ not approved any of it. Don't build toward it, cite it as the design, or list it
 a next step or "not built yet" without asking first. If the owner approves an item,
 move it into the README it belongs to and delete it here.
 
-The text is quoted as it stood in the READMEs before the 2026-11-19 review
-(`PLAN_REVIEW.md`).
+The text is quoted as it stood in the READMEs before 2026-11-19.
 
 ---
 
-## Marked "idea only" in the review
+## Marked "idea only" by the owner
 
-**R02. No per-match manual input in Program A** (root README §1)
+**No per-match manual input in Program A** (root README §1)
 
 > Hard constraint: **no per-match manual calibration or data entry.** Per-*year*
 > game knowledge and configuration authored by a human is expected and fine.
 
-Review evidence: no trace of the owner saying it. On 08-12 the owner said "we can
+Evidence: no trace of the owner saying it. On 08-12 the owner said "we can
 manually label team numbers"; on 08-15, "ideally everything here is automatic"
 (about intrinsics).
 
-**R04. Offline batch only** (root README §1)
+**Offline batch only** (root README §1)
 
 > Both are **offline batch**. No realtime requirement. This is a significant
 > freedom: it permits heavy models, bidirectional smoothing, and global
 > optimization over the whole match.
 
-Review evidence: no trace. It conflicts with the owner's 08-11 plan, where a pit
+Evidence: no trace. It conflicts with the owner's 08-11 plan, where a pit
 desktop runs "basic ml and ai" during the match.
 
 ---
 
-## Not covered by the review
+## Never marked by the owner
 
-The audit missed these when it listed claims, so the owner never marked them. They
-came out of the READMEs because nobody had approved them.
+These came out of the READMEs because nobody had approved them.
 
 ### From the root README
 
-**§1, after the two programs.** The stage diagram that followed is dropped: it named
-the game pack and multi-view fusion, both deleted in the review.
+**§1, after the two programs.**
 
 > They converge on the same middle — *pixels → robots localized on the field plane
 > in match-clock time → events → metrics*. The difference is only how camera pose
@@ -97,15 +94,6 @@ which is the owner's point that boxes persist better.
 > augmentation (the streak is a feature, not just noise); and the ballistic fit
 > itself as the false-positive filter.
 
-**§7 SHOOT, shooter years.** This leaned on dwell/transit segmentation (R47) and
-possession inference (H10), both deleted in the review.
-
-> **What breaks elsewhere in shooter years**: dwell/transit segmentation (§8)
-> degrades, since ground intake happens while driving and shooting happens while
-> moving — use launch events as the cycle delimiter instead of zone occupancy. And
-> possession is *invisible* (the piece is inside the robot), so it must be inferred
-> between pickup and launch.
-
 ### From hmm/README.md
 
 **Minimum durations.**
@@ -156,6 +144,3 @@ possession inference (H10), both deleted in the review.
 >   terminal states and time-varying transitions.
 > - **Model.** Sample synthetic tracks from a known model with, say, five states
 >   and check that the VB fit returns five and recovers their parameters.
-
-The draft's planned-files table, state cards and per-season frozen fit are not
-carried over: they rested on H09, which the review deleted.

@@ -29,6 +29,7 @@ hrnet/data/youtube_cache/
 hrnet/data/test_ocr/
 hrnet/data/exports/snapshot_*.json
 mtmct/data/
+pipelines/data/
 better_sampling/data/
 homography/data/calibration/
 homography/data/detections/

@@ -68,6 +68,11 @@ def download(url: str) -> Path:
     opts = {
         # Video-only stream so yt-dlp never needs ffmpeg to merge audio.
         "format": "bv*[height<=1080][ext=mp4]/bv*[height<=1080]",
+        # At equal resolution prefer AV1 (then VP9, then H.264). Pinned rather than left to
+        # yt-dlp's default order: on 6 broadcasts YouTube's H.264 encode read ~3% fewer tags per
+        # frame than AV1 (VP9 ~2%), 9-24% fewer in the small close-up views
+        # (homography/docs/tag_detection_research.md section 6).
+        "format_sort": ["res", "fps", "vcodec:av01"],
         "outtmpl": str(VIDEO_DIR / "%(id)s.%(ext)s"),
         "noplaylist": True,
         "quiet": True,

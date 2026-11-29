@@ -23,6 +23,16 @@ class Layout(unittest.TestCase):
         with self.assertRaises(SystemExit):
             layout_for("2026xxxx_qm1")                         # unknown event: fail loudly
 
+    def test_camera_angles(self):
+        from broadcast.run.layouts import CHAMPS, layout_for
+        self.assertIs(layout_for("2026cmptx_sf12m1"), CHAMPS)  # the broadcast angle: per event
+        orbit = layout_for("2026cmptx_sf12m1_orbit")             # 1690's driver-station camera
+        self.assertIsNot(orbit, CHAMPS)
+        self.assertTrue(orbit.keeps(1920, 1600, 3840, 2160))     # carpet in front of the camera
+        self.assertFalse(orbit.keeps(1920, 200, 3840, 2160))     # crowd above the far wall
+        with self.assertRaises(SystemExit):
+            layout_for("2026cmptx_f1m1_orbit")                   # an angle with no layout of its own
+
 
 if __name__ == "__main__":
     unittest.main()
