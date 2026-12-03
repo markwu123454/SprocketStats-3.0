@@ -24,6 +24,9 @@ bumper center, colored by alliance (blue / red). Built for season-agnostic use
 - `train/` — the active-learning loop below, plus `dataset.py` (dataset,
   heatmap targets, loss) and the Label Studio / R2 helpers.
 - `debug/` — interactive viewers for a checkpoint's predictions.
+  `eval_spotter.py` scores the spotter on held-out labelled frames (decoding
+  variants, flip averaging, thresholds, and YOLO alone or fused with `--yolo`);
+  `test_spotter.py` tests the decoding.
 
 Commands below are run from `hrnet/`.
 

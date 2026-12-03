@@ -20,7 +20,7 @@ from better_sampling.match_data import sample_frames
 from broadcast.run.layouts import layout_for
 from mtmct.run import track_robots
 from mtmct.run.tracker import FPS as SPOT_FPS
-from mtmct.run.tracker import DUP_DIST, frames_index
+from mtmct.run.tracker import DUP_DIST, frames_index, px, set_resolution
 
 OUT_DIR = track_robots.OUT_DIR
 
@@ -33,9 +33,10 @@ def draw_tag(img, x, y, text, color, highlight, no_go, placed=None):
     its dot by a line. `placed` collects the rectangles of labels already drawn this frame."""
     placed = placed if placed is not None else []
     h, w = img.shape[:2]
-    font, scale, thick = cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2
+    font, scale, thick = cv2.FONT_HERSHEY_SIMPLEX, 0.9 * px(1.0), max(1, round(px(2)))
     (tw, th), _ = cv2.getTextSize(text, font, scale, thick)
-    bw, bh = tw + 12, th + 12
+    pad = round(px(6))
+    bw, bh = tw + 2 * pad, th + 2 * pad
     bx = int(min(max(x - bw // 2, 0), w - bw))
 
     def clear(top):
@@ -44,15 +45,16 @@ def draw_tag(img, x, y, text, color, highlight, no_go, placed=None):
             for x0, y0, x1, y1 in [*no_go, *placed])
 
     # Above first, then below, stepping further out when a neighbour's label is in the way.
-    spots = [s for k in (0, 40, 80)
-             for s in ((y - LABEL_RISE - bh - k, "above"), (y + LABEL_RISE + k, "below"))]
+    rise = round(px(LABEL_RISE))
+    spots = [s for k in (0, round(px(40)), round(px(80)))
+             for s in ((y - rise - bh - k, "above"), (y + rise + k, "below"))]
     for spot, side in spots:
         if clear(spot):
             top, anchor_y = spot, (spot + bh if side == "above" else spot)
             break
     else:  # robot sits under an overlay: hang the label just below that overlay
         under = [y1 for x0, y0, x1, y1 in no_go if bx < x1 and x0 < bx + bw]
-        top = min(h - bh, max(under, default=y) + 6)
+        top = min(h - bh, max(under, default=y) + pad)
         anchor_y = top
     anchor_x = int(min(max(x, bx + 4), bx + bw - 4))
     placed.append((bx, top, bx + bw, top + bh))
@@ -63,7 +65,7 @@ def draw_tag(img, x, y, text, color, highlight, no_go, placed=None):
     cv2.rectangle(img, (bx, top), (bx + bw, top + bh), color, -1)
     cv2.rectangle(img, (bx, top), (bx + bw, top + bh),
                   (0, 255, 255) if highlight else (255, 255, 255), 2)
-    cv2.putText(img, text, (bx + 6, top + th + 5), font, scale, (255, 255, 255), thick, cv2.LINE_AA)
+    cv2.putText(img, text, (bx + pad, top + th + pad - 1), font, scale, (255, 255, 255), thick, cv2.LINE_AA)
 
 
 def render(video, match_key, per_frame, tracks, labels, reads, alliance_of, layout, offset=0, limit=None):
@@ -86,7 +88,7 @@ def render(video, match_key, per_frame, tracks, labels, reads, alliance_of, layo
         for tid, x, y in entries:
             y -= v0  # frame coordinates -> view coordinates
             team, how, _ = labels.get(tid, (None, None, None))
-            if any(math.hypot(x - dx, y - dy) < DUP_DIST and (team is None or dt == team)
+            if any(math.hypot(x - dx, y - dy) < px(DUP_DIST) and (team is None or dt == team)
                    for dt, dx, dy in drawn):
                 continue
             drawn.append((team, x, y))
@@ -114,6 +116,7 @@ def render_saved(match_key):
     """Render the labelled video for a saved run (all of its frames, partial runs too)."""
     d = json.loads((OUT_DIR / f"{match_key}.json").read_text())
     tracks = track_robots.tracks_from_saved(d)
+    set_resolution((d.get("size") or track_robots.video_size(d["video"]))[1])  # label sizes and gaps
     noise = set(d["noise"])
     shown = {tid: t for tid, t in tracks.items() if tid not in noise}
     labels = {int(tid): tuple(lab) for tid, lab in d["labels"].items()}

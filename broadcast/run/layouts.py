@@ -13,7 +13,7 @@ frame of its broadcast. All coordinates are fractions of frame width/height (0..
     view       (top, bottom) band of the frame drawn in the labelled video
 """
 
-from dataclasses import dataclass, field as _field
+from dataclasses import dataclass
 
 import cv2
 import numpy as np

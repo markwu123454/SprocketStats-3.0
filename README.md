@@ -7,6 +7,10 @@ Extract per-robot quantitative data from FRC match video, automatically.
 > `IDEAS.md`, labelled unconfirmed. Design text here is not a build order: ask
 > before building toward anything that isn't built yet.
 
+New here? [Start here](docs/start_here/README.md) is a plain-language map of the
+repo with diagrams, from the team's
+[guide doc](https://docs.google.com/document/d/1DvasYJ3WGnChEfxtLV-S7K_2ROWO_tPJGd2sdkpffMc/edit?usp=sharing).
+
 ---
 
 ## 1. Two programs

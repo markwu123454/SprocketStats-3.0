@@ -13,7 +13,7 @@ reads ({"track", "frame", ...}) that fall in a piece that was cut off.
 import math
 from collections import defaultdict
 
-from mtmct.run.tracker import DUP_DIST, FPS, STITCH_GAP, Tracker, cut_track, frames_index
+from mtmct.run.tracker import DUP_DIST, FPS, STITCH_GAP, Tracker, cut_track, frames_index, px
 
 AMBIG_MIN_MISS = 3        # a track resuming after this many missed frames...
 AMBIG_DIST = 150          # ...near another same-alliance robot (px)...
@@ -22,12 +22,14 @@ MERGE_MAX_S = 5.0         # a robot vanishing into a track's dot and one emergin
                           # this many s makes the track's identity after that a coin flip: cut
 
 
-def split_by_reads(tracker: Tracker, reads, is_confident) -> int:
-    """Split tracks where confident reads switch team. `is_confident(read)` comes from ocr,
-    which owns what a confident read is (ocr/run/read_bumpers.py).
+def split_by_reads(tracker: Tracker, reads, is_confident, read_bin) -> int:
+    """Split tracks where confident reads switch team. `is_confident(read)` and
+    `read_bin(read)` come from ocr, which owns what a confident read is and how often
+    robots are read (ocr/run/read_bumpers.py).
 
     Confident reads of each track are grouped into runs of the same team, in time order.
-    Only runs of 2+ reads count, so one stray read never splits a track. Wherever a counting
+    Only runs spanning 2+ read bins (>= 0.5 s apart) count, so one stray read -- or one
+    misread seen in back-to-back 5 fps frames -- never splits a track. Wherever a counting
     run names a different team than the previous counting run, the track is cut at the
     run's first read, and each piece keeps only its own reads.
     """
@@ -44,7 +46,7 @@ def split_by_reads(tracker: Tracker, reads, is_confident) -> int:
                 runs[-1][1].append(r)
             else:
                 runs.append((r["team"], [r]))
-        solid = [run for run in runs if len(run[1]) >= 2]
+        solid = [run for run in runs if len({read_bin(r) for r in run[1]}) >= 2]
         cuts = [run[1][0]["frame"] for prev, run in zip(solid, solid[1:]) if run[0] != prev[0]]
 
         piece = tracker.tracks[tid]
@@ -84,7 +86,7 @@ def split_ambiguous(tracks, reads, next_id=None) -> int:
     def near(t, frame, dot):
         """Is `dot` within DUP_DIST of t's dot at `frame`?"""
         x, y, _ = t.points[frame]
-        return math.hypot(x - dot[0], y - dot[1]) <= DUP_DIST
+        return math.hypot(x - dot[0], y - dot[1]) <= px(DUP_DIST)
 
     for tid in list(tracks):
         t = tracks[tid]
@@ -94,7 +96,7 @@ def split_ambiguous(tracks, reads, next_id=None) -> int:
             if b - a - 1 < AMBIG_MIN_MISS:
                 continue
             xb, yb, _ = t.points[b]
-            if any(o != tid and side_of[o] == side_of[tid] and math.hypot(xb - ox, yb - oy) <= AMBIG_DIST
+            if any(o != tid and side_of[o] == side_of[tid] and math.hypot(xb - ox, yb - oy) <= px(AMBIG_DIST)
                    for i in range(a - AMBIG_LOOKBACK, b + 1) for o, ox, oy in per_frame.get(i, [])):
                 cuts.append(b)
         # Merges: a same-alliance robot's track ends right on this track's dot. The dot is

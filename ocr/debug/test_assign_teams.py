@@ -49,11 +49,12 @@ class Naming(unittest.TestCase):
 
     def test_elimination_names_the_last_team(self):
         tracks, reads = self.base()
-        tracks[4] = track(4, "red", range(45, 101), (150, 100))
+        # 200 px from where 1111's track ended: too far to be its continuation (that would
+        # be named from 1111's reads instead), near enough for 1111's robot to have driven.
+        tracks[4] = track(4, "red", range(45, 101), (300, 100))
         labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
         self.assertEqual(labels[4][:2], ("1111", "elim"))
 
-    @unittest.expectedFailure  # known bug until solid_enough_to_eliminate() gets a real rule
     def test_elimination_skips_a_flickering_dot(self):
         # 2026milak_qm73 130 s: a camera operator's dot, 14 dots over 3.0 s, was named 3875.
         tracks, reads = self.base()
@@ -93,6 +94,63 @@ class Naming(unittest.TestCase):
         reads.append(read(5, 34, "2222", per_char=-0.5))
         self.assertEqual(assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)[4][0], "1111")
 
+    def test_weak_reads_on_a_broken_track_add_up(self):
+        # A robot read at the start gets carried across track breaks by stitching; one that
+        # wasn't never got a seed. Three pieces each with a read leaning 1111 by a factor of
+        # e (below MIN_MARGIN alone) are one robot: together they name it.
+        tracks = {1: track(1, "red", range(0, 21), (100, 100)),
+                  2: track(2, "red", range(23, 41), (105, 100)),
+                  3: track(3, "red", range(43, 61), (110, 100))}
+        lp = [-3.0, -4.0, -6.0, -20.0, -20.0, -20.0]
+        reads = [dict(track=t, frame=f, team="1111", per_char=-0.75, logp=lp)
+                 for t, f in ((1, 10), (2, 30), (3, 50))]
+        labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
+        self.assertEqual({tid: lab[0] for tid, lab in labels.items()}, {1: "1111", 2: "1111", 3: "1111"})
+
+    def test_reads_in_one_bin_count_once(self):
+        # Two weak reads 0.2 s apart are one glimpse: they must not add up past MIN_MARGIN.
+        tracks = {1: track(1, "red", range(0, 41), (100, 100))}
+        lp = [-3.0, -4.2, -9.0, -20.0, -20.0, -20.0]
+        reads = [dict(track=1, frame=f, team="1111", per_char=-0.75, logp=lp) for f in (10, 12)]
+        self.assertNotIn(1, assign_teams(tracks, reads, TEAMS, ALLIANCE_OF))
+        reads.append(dict(track=1, frame=30, team="1111", per_char=-0.75, logp=lp))  # a new glimpse
+        self.assertEqual(assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)[1][0], "1111")
+
+    def test_conflicting_pieces_do_not_pool(self):
+        tracks = {1: track(1, "red", range(0, 21), (100, 100)),
+                  2: track(2, "red", range(23, 41), (105, 100))}
+        reads = [read(1, 10, "1111"), read(2, 30, "2222")]
+        labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
+        self.assertEqual((labels[1][0], labels[2][0]), ("1111", "2222"))
+
+    def test_last_free_team_needs_decisive_reads(self):
+        # The last free team of an alliance used to count as an infinite read margin, so a
+        # spotter dot with one vague read could take it first -- and then the real robot,
+        # read clearly, found its own team "taken" and stayed unnamed all match.
+        tracks, reads = self.base()
+        tracks[3] = track(3, "red", range(0, 31), (500, 500))    # junk dot, id sorts first
+        tracks[4] = track(4, "red", range(0, 101), (100, 100))   # the real 1111 robot
+        reads = [read(1, 0, "2222"), read(1, 5, "2222"), read(2, 0, "3333"), read(2, 5, "3333"),
+                 read(4, 50, "1111", per_char=-0.5),
+                 dict(track=3, frame=10, team="1111", per_char=-0.9,
+                      logp=[-3.6, -4.0, -4.5, -20.0, -20.0, -20.0])]
+        labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
+        self.assertEqual(labels[4][:2], ("1111", "read"))
+        self.assertNotIn(3, labels)
+
+    def test_naming_repeats_until_nothing_changes(self):
+        # A stitch (step 4) places 2222 next to a lone unread track, which makes that track
+        # nameable by elimination (step 2) -- but step 2 had already run.
+        tracks = {1: track(1, "red", range(0, 101), (900, 500)),    # 3333, read
+                  2: track(2, "red", range(0, 51), (900, 300)),     # unread -> elim 2222
+                  3: track(3, "red", range(0, 51), (100, 100)),     # 1111, read, then lost
+                  4: track(4, "red", range(52, 101), (905, 300)),   # 2222's robot again -> stitch
+                  5: track(5, "red", range(70, 101), (100, 105))}   # 1111's robot, 2 s later
+        reads = [read(1, 0, "3333"), read(3, 0, "1111")]
+        labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
+        self.assertEqual(labels[4][0], "2222")
+        self.assertEqual(labels[5][:2], ("1111", "elim"))
+
     def test_fourth_robot_of_an_alliance_is_noise(self):
         tracks, reads = self.base()
         tracks[3] = track(3, "red", range(0, 101), (100, 100))
@@ -107,7 +165,3 @@ class Naming(unittest.TestCase):
         reads.append(read(4, 10, "1111", per_char=-0.9))
         labels = assign_teams(tracks, reads, TEAMS, ALLIANCE_OF)
         self.assertNotIn(4, mark_noise(tracks, reads, labels, ALLIANCE_OF))
-
-
-if __name__ == "__main__":
-    unittest.main()
