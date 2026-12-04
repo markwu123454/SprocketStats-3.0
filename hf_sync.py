@@ -34,7 +34,7 @@ from pathlib import Path
 REPO_ID = "SprocketStats/modelfiles"
 REPO_TYPE = "model"
 ROOT = Path(__file__).resolve().parent
-MODULES = ("homography", "broadcast", "hrnet", "yolo", "ocr", "mtmct")
+MODULES = ("homography", "broadcast", "hrnet", "yolo", "ocr", "mtmct", "pipelines")
 # Caches that can always be fetched again from their real source, and are far too large
 # to mirror: the local copy of the R2 training-image bucket (up to ~150 GB) and
 # downloaded YouTube matches.

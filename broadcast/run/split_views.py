@@ -1369,6 +1369,12 @@ def main():
                      help="local video file; samples --n-frames frames from the middle")
     ap.add_argument("--n-frames", type=int, default=200,
                     help="frames to sample from --video (default: 200)")
+    ap.add_argument("--sample-start", type=float, default=0.25,
+                    help="--video: sample from this fraction of the file (default: %(default)s)")
+    ap.add_argument("--sample-end", type=float, default=0.75,
+                    help="--video: ...to this fraction. pipelines/run/match_grid passes the "
+                         "overlay clock's run so title cards and full-screen shots, which "
+                         "break the static-border test, are never sampled")
     ap.add_argument("--frames", default="",
                     help="comma-separated frame numbers to accumulate "
                          "(used with --event)")
@@ -1404,7 +1410,8 @@ def main():
     if args.video:
         video_path  = args.video
         event_match = pathlib.Path(video_path).stem
-        video_grays, video_bgrs, ref_img = sample_video_frames(video_path, args.n_frames)
+        video_grays, video_bgrs, ref_img = sample_video_frames(
+            video_path, args.n_frames, start_frac=args.sample_start, end_frac=args.sample_end)
         if ref_img is None:
             sys.exit("[error] could not read any frames from video")
         img_h, img_w = ref_img.shape[:2]

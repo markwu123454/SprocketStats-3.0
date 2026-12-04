@@ -185,6 +185,62 @@ quick iteration.
 
 ---
 
+## 6. Input quality and temporal stacking (2026-11-23)
+
+Benchmark: 14 videos, 37 camera views — the six 2026 champs/cascmp broadcasts
+(3 views each), FRC 1690's 4K driver-station camera (4 matches), FRC 1676's
+stands camera (3), Georgia's "Overhead" composite (3 views). 40 frames per
+video across the match window; every variant saw the same frame indices; each
+result went through `run/solve_pose.py --refit`. Compared per view against the
+current pipeline: valid tag IDs (1–32), false IDs (>32), tags per frame,
+corner jitter, shots accepted, held-out error.
+
+The differences all live in a handful of **borderline tags** (in the broadcast
+views mostly: 1, 3, 12, 18, 19, 20, 23) that decode in 1–2 of every 100 frames.
+Which of them a run catches depends on which frames it samples as much as on the
+input: on the same frames each input decodes some the other misses, and on
+another frame set the balance flips. So inputs are compared on **tags per
+frame** (valid IDs decoded, summed over sampled frames, ÷ frames), which barely
+moves with the frame set; borderline-tag counts are not evidence either way.
+
+- **Re-encoding before detection ✗ (removed).** `pipelines/run/match_grid.py`
+  used to detect on an x264 CRF 15 copy cut to the clock's run. It now samples
+  the original over the same window (`--sample-start/--sample-end`), which also
+  keeps frame numbers on the original's count. The copy read 0.9% fewer tags
+  per frame over the 17 broadcast views: lower in 12, higher in 3 (gal_qm87
+  view1 −14%). Borderline tags went both ways. On the benchmark's 40 frames the
+  original decoded 7 the copy missed and the copy 2. On the pipeline's own 150
+  frames the copy decoded 4 the original missed on the identical (pixel-aligned)
+  frames, including #12 and #20, which the original had decoded on the
+  benchmark's frames. sf5m1 view1 (3 tags) was refused on the benchmark's copy
+  and solved on the pipeline's.
+- **Codec ✓ (AV1 pinned in `better_sampling.match_data.download`).** Same six
+  broadcasts downloaded as YouTube's H.264, VP9 and AV1 at 1080p. Tags per frame
+  against AV1: VP9 −1.8%, H.264 −2.9%. The gap is in the small close-up views:
+  H.264 is −9% in both cascmp view2s and −24% in gal_qm87 view1. download()
+  already got AV1 where offered; it is now pinned instead of left to yt-dlp's
+  default.
+- **Short temporal stack ✓ adopted** (`run/detect_tags.py`, `--no-stack`
+  to skip): per sampled frame, also detect on the per-pixel median of the 9
+  frames around it. It only adds detector runs, so it can't lose a tag; its
+  costs are ~2× detection time and the chance of a false decode. Benchmark: +1
+  tag in 3 views (sf12m1 view2 #12, sf2m1 view0 #3, sf12m1 stands #18), no new
+  false IDs, no pose made worse. Pipeline re-run (5 broadcasts, 150 frames,
+  together with dropping the re-encode): tags per frame +1.4%. One tag only the
+  stack decoded (sf5m1 view0 #3, 1 frame). Two false IDs above 32 came from
+  stack images, one at decision margin 53; `run/solve_pose.py` skips IDs outside
+  the field layout.
+- **Long temporal stack ✗.** Registered median of every sampled frame in a
+  static shot (minutes of footage), as an extra observation. Identical tags in
+  every view — nothing the per-frame pass missed. Static regions of the video
+  carry the same compression artifacts in every frame, so the long median has
+  nothing new to average; the short stack helps because nearby frames differ.
+- **What none of these fix:** views whose tags are ~15 px or smaller — FRC
+  1676's stands camera (0–3 tags) and Georgia's overhead insets (1 tag each)
+  stayed unsolvable under every variant.
+
+---
+
 ## Remaining problem
 
 Even with ensemble AT3, decoded tags are sometimes too few or too clustered in

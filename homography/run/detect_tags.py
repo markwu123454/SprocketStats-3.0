@@ -66,6 +66,23 @@ detections; it never removes one the single-shot pass would have found.
   soft+upscale2x: motion blur + small tag is a real failure combo; the soft
   config avoids amplifying the blur while upscale gives the decoder more pixels.
 
+Short temporal stack (default, --no-stack to disable)
+-----------------------------------------------------
+Each sampled frame is also replaced by the per-pixel median of the 9 frames
+around it (+-4) and run through the same ensemble; per frame and tag the higher
+decision margin wins, so this only adds detections (sources show as "stack:").
+The tags are static and ~0.3 s barely moves the camera, so the median keeps
+them while averaging away the compression noise that differs frame to frame.
+Measured on 37 views of 14 matches (2026 champs broadcasts, FRC 1690/1676
+angles, cascmp, Georgia's overhead feed): +1 tag in 3 views, none lost, no new
+false IDs, no pose made worse; it roughly doubles detection time. Over 150
+frames of 5 broadcasts it added one tag (1 frame) and two false IDs above 32,
+one at decision margin 53; solve_pose skips IDs outside the field layout. A median over
+a whole static shot (minutes, not 0.3 s) was tried too and found nothing at all
+the per-frame pass missed: static regions of the video carry the same
+compression artifacts in every frame, so a longer median has nothing new to
+average. See docs/tag_detection_research.md section 6.
+
 Outputs
 -------
   data/detections/<stem>_tags.json
@@ -128,6 +145,12 @@ SOFT_DECODE_SHARPENING = 0.5
 UPSCALE_FACTOR   = 2.0
 UPSCALE_FACTOR_3 = 3.0
 UPSCALE_FACTOR_4 = 4.0
+# Upscales whose output would exceed this many pixels are skipped. The 3x/4x variants were
+# tuned on 1080p broadcast views, where 4x of even a full 1920x1080 frame is ~33M px and stays
+# under the cap, so broadcast results are unchanged. A 4K view (FRC 1690's driver-station POV)
+# would reach 75M/133M px at 3x/4x, minutes per frame; on those frames every tag was won by
+# sharp+unsharp, sharp+clahe or a native pass, never by an upscale.
+MAX_UPSCALED_PX = 36_000_000
 
 GAMMA_VALUE = 0.5  # < 1 boosts shadows; complements CLAHE's local contrast
 
@@ -224,17 +247,19 @@ def _ensemble_combos(gray: np.ndarray,
     `scale` is the factor the image was upscaled by, so detected corners can
     be divided back down to native crop coordinates.
     """
-    upscaled2  = cv2.resize(gray, None, fx=UPSCALE_FACTOR,   fy=UPSCALE_FACTOR,
-                            interpolation=cv2.INTER_CUBIC)
-    upscaled3  = cv2.resize(gray, None, fx=UPSCALE_FACTOR_3, fy=UPSCALE_FACTOR_3,
-                            interpolation=cv2.INTER_CUBIC)
-    upscaled4  = cv2.resize(gray, None, fx=UPSCALE_FACTOR_4, fy=UPSCALE_FACTOR_4,
-                            interpolation=cv2.INTER_CUBIC)
+    def upscale(f):
+        if gray.size * f * f > MAX_UPSCALED_PX:
+            return None
+        return cv2.resize(gray, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC)
+
+    upscaled2  = upscale(UPSCALE_FACTOR)
+    upscaled3  = upscale(UPSCALE_FACTOR_3)
+    upscaled4  = upscale(UPSCALE_FACTOR_4)
     enhanced   = _CLAHE.apply(gray)
     sharpened  = _unsharp(gray)
     gamma_img  = _gamma_boost(gray)
     bilateral_ = _bilateral(gray)
-    return [
+    combos = [
         ("sharp+native",    detectors["sharp"], gray,       1.0),
         ("sharp+upscale2x", detectors["sharp"], upscaled2,  UPSCALE_FACTOR),
         ("sharp+upscale3x", detectors["sharp"], upscaled3,  UPSCALE_FACTOR_3),
@@ -246,6 +271,7 @@ def _ensemble_combos(gray: np.ndarray,
         ("soft+native",     detectors["soft"],  gray,       1.0),
         ("soft+upscale2x",  detectors["soft"],  upscaled2,  UPSCALE_FACTOR),
     ]
+    return [c for c in combos if c[2] is not None]
 
 
 # ---------------------------------------------------------------------------
@@ -276,12 +302,35 @@ def sample_frames(video_path: str, n: int, start_frac: float,
     return frames
 
 
+STACK_HALF = 4  # the short stack is the median of frames idx-4 .. idx+4
+
+
+def sample_stacks(video_path: str, indices: list[int]) -> dict[int, np.ndarray]:
+    """Per-pixel median of the 2*STACK_HALF+1 frames around each index (see the
+    module docstring); an index too near either end of the video gets none."""
+    cap = cv2.VideoCapture(video_path)
+    stacks = {}
+    for idx in indices:
+        cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, idx - STACK_HALF))
+        run = []
+        for _ in range(2 * STACK_HALF + 1):
+            ok, frame = cap.read()
+            if not ok:
+                break
+            run.append(frame)
+        if len(run) == 2 * STACK_HALF + 1:
+            stacks[idx] = np.median(np.stack(run), axis=0).astype(np.uint8)
+    cap.release()
+    return stacks
+
+
 # ---------------------------------------------------------------------------
 # Per-view detection
 # ---------------------------------------------------------------------------
 
 def process_view(view: dict, frames: list[tuple[int, np.ndarray]],
-                 detectors: dict[str, AT3Detector], ensemble: bool = True) -> dict:
+                 detectors: dict[str, AT3Detector], ensemble: bool = True,
+                 stacks: dict[int, np.ndarray] | None = None) -> dict:
     x0, y0, x1, y1 = view["box"]
     decoded_by_id: dict[int, list[dict]] = {}
     source_counts: dict[str, int] = {}
@@ -294,6 +343,11 @@ def process_view(view: dict, frames: list[tuple[int, np.ndarray]],
 
         combos = (_ensemble_combos(gray, detectors) if ensemble
                  else [("sharp+native", detectors["sharp"], gray, 1.0)])
+        if stacks is not None and idx in stacks:
+            sgray = cv2.cvtColor(stacks[idx][y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
+            combos += [("stack:" + src, det, img, scale) for src, det, img, scale in
+                       (_ensemble_combos(sgray, detectors) if ensemble
+                        else [("sharp+native", detectors["sharp"], sgray, 1.0)])]
 
         # Multiple combos can decode the same tag in the same frame; keep
         # only the highest-decision_margin hit per tag_id so a frame never
@@ -385,6 +439,8 @@ def main():
     ap.add_argument("--no-ensemble", action="store_true",
                     help="disable the multi-variant/multi-config ensemble and "
                          "run a single detector pass (original behavior, ~4x faster)")
+    ap.add_argument("--no-stack", action="store_true",
+                    help="skip the short temporal stack (see module docstring; ~2x faster)")
     args = ap.parse_args()
     ensemble = not args.no_ensemble
 
@@ -408,9 +464,11 @@ def main():
     detectors = _make_ensemble_detectors(args.quad_decimate, args.quad_sigma,
                                          args.decode_sharpening)
 
+    stacks = None if args.no_stack else sample_stacks(args.video, [idx for idx, _ in frames])
+
     views_out = {}
     for view in views:
-        views_out[view["name"]] = process_view(view, frames, detectors, ensemble)
+        views_out[view["name"]] = process_view(view, frames, detectors, ensemble, stacks)
 
     total = sum(len(v["decoded_tags"]) for v in views_out.values())
     print(f"[summary] {total} unique tag id(s) across {len(views_out)} view(s)",
@@ -436,6 +494,7 @@ def main():
             "bilateral_d":             9 if ensemble else None,
             "bilateral_sigma_color":   75 if ensemble else None,
             "refine_edges":            1,
+            "short_stack_half":        None if args.no_stack else STACK_HALF,
         },
         "views": views_out,
     }

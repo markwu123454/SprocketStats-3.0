@@ -1,8 +1,7 @@
 # HMM — learning robot states from tracks
 
-Design notes only; nothing here is implemented yet. Kept to what the owner
-approved in the 2026-11-19 review (`PLAN_REVIEW.md`); the rest of the earlier
-draft is in the root `IDEAS.md`, labelled unconfirmed.
+Design notes only; nothing here is implemented yet. Ideas the owner hasn't
+approved are in the root `IDEAS.md`, labelled unconfirmed.
 
 Asked for on 2026-11-19: a model that learns robot states by itself, so it
 might decide there's some other state that's more important or seen more.
@@ -99,8 +98,7 @@ seconds on average.
 
 ## Open questions
 
-- Which inputs? The earlier draft's list (speed, acceleration, turn rate,
-  position, heading, distances to other robots) was dropped in the review.
+- Which inputs?
 - Is `hmm/` a pipeline module (train/run/debug, imported through `hmm.run`) or
   supporting code like `better_sampling/`? It is laid out as a module because
   other code will import the engine.

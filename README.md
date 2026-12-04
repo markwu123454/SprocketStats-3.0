@@ -2,9 +2,8 @@
 
 Extract per-robot quantitative data from FRC match video, automatically.
 
-> This README holds only what the owner decided or approved, as marked in the
-> 2026-11-19 review (`PLAN_REVIEW.md`). Ideas nobody has approved are in
-> `IDEAS.md`, labelled unconfirmed. Design text here is not a build order: ask
+> This README holds only what the owner decided or approved. Ideas nobody has
+> approved are in `IDEAS.md`, labelled unconfirmed. Design text here is not a build order: ask
 > before building toward anything that isn't built yet.
 
 New here? [Start here](docs/start_here/README.md) is a plain-language map of the
